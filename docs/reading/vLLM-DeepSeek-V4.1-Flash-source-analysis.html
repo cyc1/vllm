@@ -331,6 +331,19 @@ strong { font-weight: 650; }
   margin-bottom: 10px;
 }
 .card.alt .tag { color: var(--accent2); background: var(--accent2-soft); border-color: rgba(194, 90, 47, .22); }
+.step h4 .tag {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
 
 .callout {
   position: relative;
@@ -2514,30 +2527,102 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
 
       <h3>把六站串起来：一个 step 的调用链</h3>
       <p>
-        把上面的六站压缩成一条调用链，就是 vLLM V1 的“主脊梁”。读这条链时，可以对照六站：
-        <span class="mono">Scheduler</span> 是第 3 站，<span class="mono">KVCacheManager</span> 是第 4 站，
-        <span class="mono">GPUModelRunner</span> 是第 5 站，<span class="mono">OutputProcessor</span> 是第 6 站。
-        中间没有隐藏的“大循环”：所有调度决策都在 <span class="mono">Scheduler.schedule()</span>，
-        所有模型执行都在 <span class="mono">GPUModelRunner.execute_model()</span>。
+        下面不再用缩进树，而是用 10 个步骤明确写出“谁调用谁”。先记住一条：
+        <strong>01 与 02–09 不在同一个进程，也不在同一个调用栈。</strong>
+        <span class="mono">LLMEngine.step()</span> 通过 <span class="mono">get_output()</span>
+        取 EngineCore 上一轮的结果；EngineCore 在另一个进程的忙循环里跑 02–09。
       </p>
 
-      <div class="code">
-        <div class="file"><b>一 step 调用链（简化）</b><span>文件与行号见下方标注</span></div>
-        <pre>LLMEngine.<span class="fn">step</span>()                         <span class="cm"># vllm/v1/engine/llm_engine.py:346</span>
-  └─ EngineCore.<span class="fn">get_output</span>()              <span class="cm"># 进程间取回上一步结果</span>
-       └─ EngineCore.<span class="fn">step</span>()                 <span class="cm"># vllm/v1/engine/core.py:713</span>
-            ├─ Scheduler.<span class="fn">schedule</span>()          <span class="cm"># vllm/v1/core/sched/scheduler.py:748</span>
-            │    ├─ KVCacheManager.<span class="fn">get_computed_blocks</span>()
-            │    ├─ KVCacheManager.<span class="fn">allocate_slots</span>()
-            │    └─ 生成 SchedulerOutput
-            ├─ Executor.<span class="fn">execute_model</span>()      <span class="cm"># vllm/v1/executor/abstract.py:291</span>
-            │    └─ GPUWorker.<span class="fn">execute_model</span>()  <span class="cm"># vllm/v1/worker/gpu_worker.py:1538</span>
-            │         └─ GPUModelRunner.<span class="fn">execute_model</span>()  <span class="cm"># model_runner.py:1873</span>
-            │              ├─ <span class="fn">prepare_inputs</span>() / <span class="fn">prepare_attn</span>()
-            │              ├─ Model.<span class="fn">forward</span>()
-            │              └─ Sampler
-            └─ Scheduler.<span class="fn">update_from_output</span>() <span class="cm"># scheduler.py:2564</span>
-                 └─ OutputProcessor.<span class="fn">process_outputs</span>() <span class="cm"># output_processor.py:766</span></pre>
+      <div class="steps callchain">
+        <div class="step">
+          <h4><span class="tag">API Server</span> <span class="mono">LLMEngine.step()</span> → <span class="mono">EngineCoreClient.get_output()</span></h4>
+          <p>
+            取上一轮 <span class="mono">EngineCoreOutputs</span>。这是跨进程调用：
+            前端从 ZMQ/队列拿结果，不直接执行模型。
+          </p>
+          <p class="small"><a class="src" data-path="vllm/v1/engine/llm_engine.py" data-line="346">llm_engine.py:346</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">EngineCore</span> <span class="mono">EngineCoreProc.run_busy_loop()</span> → <span class="mono">EngineCore.step()</span></h4>
+          <p>EngineCore 进程的忙循环：不断取请求、推进 step、把输出放回队列。</p>
+          <p class="small"><a class="src" data-path="vllm/v1/engine/core.py" data-line="1877">core.py:1877</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">EngineCore</span> <span class="mono">EngineCore.step()</span> → <span class="mono">Scheduler.schedule()</span></h4>
+          <p>
+            调度器决定这一步跑哪些请求、各跑多少 token，并产出
+            <span class="mono">SchedulerOutput</span>。
+          </p>
+          <p class="small">
+            <a class="src" data-path="vllm/v1/engine/core.py" data-line="713">core.py:713</a>
+            <a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="748">scheduler.py:748</a>
+          </p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">EngineCore</span> <span class="mono">Scheduler.schedule()</span> → <span class="mono">KVCacheManager.get_computed_blocks()</span> / <span class="mono">allocate_slots()</span></h4>
+          <p>
+            先查前缀能复用哪些块，再为缺口分配新块；块号写进
+            <span class="mono">SchedulerOutput</span>。
+          </p>
+          <p class="small"><a class="src" data-path="vllm/v1/core/kv_cache_manager.py" data-line="315">kv_cache_manager.py:315</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">EngineCore</span> <span class="mono">EngineCore.step()</span> → <span class="mono">Executor.execute_model()</span></h4>
+          <p>把 <span class="mono">SchedulerOutput</span> 交给执行器；执行器本身不做计算。</p>
+          <p class="small"><a class="src" data-path="vllm/v1/executor/abstract.py" data-line="291">executor/abstract.py:291</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">GPU Worker</span> <span class="mono">Executor.execute_model()</span> → <span class="mono">GPUWorker.execute_model()</span></h4>
+          <p>
+            通过 <span class="mono">collective_rpc</span> 把 batch 发给所有 Worker；
+            只有输出 rank 的返回值被保留。
+          </p>
+          <p class="small"><a class="src" data-path="vllm/v1/worker/gpu_worker.py" data-line="1538">gpu_worker.py:1538</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">GPU Worker</span> <span class="mono">GPUWorker.execute_model()</span> → <span class="mono">GPUModelRunner.execute_model()</span></h4>
+          <p>Worker 把调度结果交给 ModelRunner；真正的 GPU 输入准备从这一步开始。</p>
+          <p class="small"><a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="1873">model_runner.py:1873</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">GPU Worker</span> <span class="mono">GPUModelRunner.execute_model()</span> → <span class="mono">prepare_inputs()</span> / <span class="mono">prepare_attn()</span> → <span class="mono">Model.forward()</span> → <span class="mono">Sampler</span></h4>
+          <p>
+            组装输入张量、块表和 slot 映射，执行前向，取最后一个有效 token 的
+            logits 并采样。
+          </p>
+          <p class="small"><a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="2156">model_runner.py:2156</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">EngineCore</span> <span class="mono">EngineCore.step()</span> → <span class="mono">Scheduler.update_from_output()</span></h4>
+          <p>把新 token 追加到请求状态，判断是否结束；结束的请求释放 KV 块。</p>
+          <p class="small"><a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="2564">scheduler.py:2564</a></p>
+        </div>
+
+        <div class="step">
+          <h4><span class="tag">API Server</span> <span class="mono">LLMEngine.step()</span> → <span class="mono">OutputProcessor.process_outputs()</span></h4>
+          <p>
+            增量 detokenize、检查停止条件，构造 <span class="mono">RequestOutput</span>
+            并流式返回。
+          </p>
+          <p class="small"><a class="src" data-path="vllm/v1/engine/output_processor.py" data-line="766">output_processor.py:766</a></p>
+        </div>
+      </div>
+
+      <div class="callout blue">
+        <span class="label">进程边界</span>
+        <p>
+          跨进程发生在 <strong>01 ↔ 02</strong>、<strong>05 ↔ 06</strong>、<strong>09 ↔ 10</strong>：
+          前端取结果、EngineCore 下发 batch、结果回到前端输出层。其余步骤都在各自进程内完成。
+          所以不要把 01 和 02–09 看成同一个调用栈；它们是两个进程通过队列/ZMQ 协作。
+        </p>
       </div>
 
       <div class="callout">
