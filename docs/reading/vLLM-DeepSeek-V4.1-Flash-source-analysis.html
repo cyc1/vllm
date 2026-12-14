@@ -975,7 +975,6 @@ footer .sources a { color: #8fc7b4; }
     <a href="#continuous-batching">04 · 连续批处理</a>
     <a href="#kv-optimizations">05 · KV 缓存优化</a>
     <a href="#architecture">06 · 架构与调用链</a>
-    <a href="#mrv2" class="sub">6.1 V1 引擎与 MRV2</a>
     <a href="#deepseek">07 · DeepSeek-V4.1-Flash 全链路</a>
     <a href="#weights" class="sub">7.1 权重加载</a>
     <a href="#tokenization" class="sub">7.2 Tokenization</a>
@@ -2277,124 +2276,6 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
             </tr>
           </tbody>
         </table>
-      </div>
-
-      <h3 id="mrv2">先澄清：V1 引擎与 Model Runner V2</h3>
-      <p>
-        本文反复出现的“V1”，指的是 <strong>vLLM 的引擎架构</strong>：EngineCore、Scheduler、
-        KVCacheManager、Executor、Worker 接口，以及它们组成的请求生命周期。这个仓库里
-        <strong>没有独立的 <span class="mono">vllm/v2</span> 包</strong>；所谓“V2”是
-        <strong>Model Runner V2（MRV2）</strong>——Worker 内部“模型执行器”的重写，不是另一套引擎。
-        <a class="src" data-path="docs/design/model_runner_v2.md" data-line="5">model_runner_v2.md:5</a>
-      </p>
-
-      <div class="grid-2">
-        <div class="card">
-          <span class="tag">V1 ENGINE</span>
-          <h4>引擎架构：本文 03–06 的主线</h4>
-          <p>
-            负责请求接入、调度、KV 块管理、进程/并行拓扑、输出处理。它决定
-            “每一步算什么、块怎么分配、请求怎么进出”。
-          </p>
-          <p class="small">关键件：EngineCore、Scheduler、KVCacheManager、Executor、Worker。</p>
-        </div>
-        <div class="card alt">
-          <span class="tag">MRV2</span>
-          <h4>模型执行器：本文 6.4 / 7.5 的实际代码</h4>
-          <p>
-            负责把 SchedulerOutput 翻译成 GPU 输入、维护持久状态、执行前向与采样。
-            它决定“这一批怎么在 GPU 上跑”。
-          </p>
-          <p class="small">关键件：GPUModelRunner、InputBatch、StagedWriteTensor、CUDAGraphManager。</p>
-        </div>
-      </div>
-
-      <p>
-        当前仓库的 <span class="mono">vllm/v1/worker/gpu/model_runner.py</span> 已经是 MRV2 实现：
-        <a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="213">model_runner.py:213</a>。
-        因此本文不是“只讲旧 V1”：<mark class="key">调度/KV/引擎层是 V1，模型执行层是 MRV2</mark>。
-        之前没有把这层关系写清楚，容易让人误以为“V1”是一个已经过时的整体。
-      </p>
-
-      <h4>MRV2 改动大吗？大，但集中在执行器层</h4>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>优化点</th><th>V1 模型执行器的做法</th><th>MRV2 的做法</th><th>收益</th><th>证据</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>持久批</td>
-              <td>持久状态张量直接当模型/采样输入，布局与顺序被锁死；请求进出要整表重排，还要维护一份 <span class="mono">CachedRequestState</span>。</td>
-              <td>把持久状态与每步输入解耦：固定 <span class="mono">max_num_reqs</span> 行，每个请求生命周期内固定一行；抢占视为结束，恢复时重新加入。</td>
-              <td>删除冗余状态，减少重排与 bookkeeping，异步调度下更简单。</td>
-              <td>
-                <a class="src" data-path="docs/design/model_runner_v2.md" data-line="11">model_runner_v2.md:11</a>
-                <a class="src" data-path="vllm/v1/worker/gpu/input_batch.py" data-line="43">input_batch.py:43</a>
-              </td>
-            </tr>
-            <tr>
-              <td>异步执行</td>
-              <td>用 async barrier 包住临界区，避免 CPU/GPU 同时读写同一块 pinned buffer；容易漏保护、组织不灵活。</td>
-              <td>async-first：核心执行循环假设没有 CPU 同步点；持久 CPU 状态不再用 pinned buffer，需要拷贝时生成临时 pinned 副本，消除竞态。</td>
-              <td>CPU/GPU 重叠更好，减少显式同步与隐藏 bug。</td>
-              <td><a class="src" data-path="docs/design/model_runner_v2.md" data-line="43">model_runner_v2.md:43</a></td>
-            </tr>
-            <tr>
-              <td>块表/状态更新</td>
-              <td>大张量（如 block table）每步整块 CPU→GPU 拷贝。</td>
-              <td><span class="mono">StagedWriteTensor</span>：GPU 保留基表，CPU 暂存 diff，打包后一次 H2D，再用一个 kernel 应用。</td>
-              <td>减少拷贝与 kernel launch，支持 ragged 更新且无需 CPU-GPU 同步。</td>
-              <td>
-                <a class="src" data-path="docs/design/model_runner_v2.md" data-line="104">model_runner_v2.md:104</a>
-                <a class="src" data-path="vllm/v1/worker/gpu/buffer_utils.py" data-line="169">buffer_utils.py:169</a>
-              </td>
-            </tr>
-            <tr>
-              <td>输入准备</td>
-              <td>大量 <span class="mono">input_ids</span> / <span class="mono">positions</span> / <span class="mono">query_start_loc</span> / <span class="mono">seq_lens</span> 在 Python/CPU 侧准备。</td>
-              <td>用 Triton kernel 在 GPU 原生准备输入元数据；部分路径用 UVA 让 GPU 直接读 CPU 常驻张量（如 <span class="mono">prefill_token_ids</span>）。</td>
-              <td>降低 CPU 瓶颈，支持 GPU 侧才能确定的值（如投机解码）。</td>
-              <td><a class="src" data-path="docs/design/model_runner_v2.md" data-line="132">model_runner_v2.md:132</a></td>
-            </tr>
-            <tr>
-              <td>采样</td>
-              <td>先物化全词表 logprobs 再取 top-k；采样状态按 logit 形状展开，复杂采样参数与投机解码支持成本高。</td>
-              <td>Triton Gumbel 采样（不显式物化 softmax）；先从 logits 选 top-k 再算 logprobs；prompt logprobs 更细粒度分块；用 <span class="mono">idx_mapping</span> 间接映射请求状态。</td>
-              <td>降低峰值显存，采样更快，更好支持投机解码与复杂 logits processor。</td>
-              <td>
-                <a class="src" data-path="docs/design/model_runner_v2.md" data-line="145">model_runner_v2.md:145</a>
-                <a class="src" data-path="vllm/v1/worker/gpu/sample/sampler.py" data-line="42">sampler.py:42</a>
-              </td>
-            </tr>
-            <tr>
-              <td>CUDA Graph 与模块化</td>
-              <td><span class="mono">dummy_run</span> 同时承担显存剖析、CUDA Graph 捕获、warmup、DP 空转；图管理隐式，代码集中在庞大的 runner 文件里。</td>
-              <td>显式 <span class="mono">CUDAGraphManager</span>；<span class="mono">dummy_run</span> 委托给 <span class="mono">execute_model</span>；逻辑拆到 <span class="mono">input_batch</span>、<span class="mono">buffer_utils</span>、<span class="mono">sample/</span> 等文件；支持把多步 draft 捕获进一张图。</td>
-              <td>图生命周期可推理、可扩展；减少 <span class="mono">dummy_run</span> 与真实执行路径分叉。</td>
-              <td>
-                <a class="src" data-path="docs/design/model_runner_v2.md" data-line="188">model_runner_v2.md:188</a>
-                <a class="src" data-path="vllm/v1/worker/gpu/cudagraph_utils.py" data-line="637">cudagraph_utils.py:637</a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p class="small">
-        设计文档同时注明：MRV2 仍在演进，部分功能未完全覆盖、测试也未穷尽
-        <a class="src" data-path="docs/design/model_runner_v2.md" data-line="7">model_runner_v2.md:7</a>。
-        本文以当前仓库的主路径代码为准；如果你看到“V1 没有这个优化”的说法，要区分它说的是旧 runner，还是整个 V1 引擎。
-      </p>
-
-      <div class="callout blue">
-        <span class="label">要不要单独分析 V2？</span>
-        <p>
-          有必要，但不是“另起一套引擎”。本文已经在 6.4 与 7.5 分析了 MRV2 的
-          <span class="mono">execute_model</span> / <span class="mono">sample_tokens</span> 路径；
-          这一节补上版本边界与设计动机，避免把 MRV2 的优化误记到 V1 引擎头上。
-          若未来仓库出现独立的 <span class="mono">vllm/v2</span> 引擎，再单开一章。
-        </p>
       </div>
 
       <h3>一个 step 的完整调用链</h3>
