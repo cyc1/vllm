@@ -2879,15 +2879,20 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
 
       <figure class="diagram">
         <svg viewBox="0 0 920 400" role="img" aria-label="DeepSeek V4.1 Flash 从加载到输出的八段流水线">
+          <defs>
+            <marker id="arrowB" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="var(--accent2)"/>
+            </marker>
+          </defs>
           <text x="20" y="28" class="svg-title">八段流水线：一次请求的完整生命周期</text>
-          <text x="20" y="50" class="svg-small">上半部分为“启动阶段”，下半部分为“每个 step 的运行时阶段”</text>
+          <text x="20" y="50" class="svg-small">01–02 启动阶段只做一次；03 每个请求一次；04–08 每个 step 循环。</text>
 
           <!-- row 1 -->
           <g>
             <rect x="20" y="80" width="200" height="88" rx="10" fill="var(--bg2)" stroke="var(--accent)"/>
             <text x="36" y="106" class="svg-mono">01 · CONFIG</text>
             <text x="36" y="128" class="svg-label">配置与模型注册</text>
-            <text x="36" y="148" class="svg-small">config.json → DeepseekV41Config</text>
+            <text x="36" y="148" class="svg-small">DeepseekV41Config</text>
 
             <rect x="250" y="80" width="200" height="88" rx="10" fill="var(--bg2)" stroke="var(--accent)"/>
             <text x="266" y="106" class="svg-mono">02 · WEIGHTS</text>
@@ -2899,15 +2904,17 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
             <text x="496" y="128" class="svg-label">渲染与分词</text>
             <text x="496" y="148" class="svg-small">prompt → token ids</text>
 
-            <rect x="710" y="80" width="190" height="88" rx="10" fill="var(--bg2)" stroke="var(--accent)"/>
+            <rect x="710" y="80" width="190" height="88" rx="10" fill="var(--bg2)" stroke="var(--accent2)"/>
             <text x="726" y="106" class="svg-mono">04 · SCHEDULE</text>
             <text x="726" y="128" class="svg-label">调度与批处理</text>
-            <text x="726" y="148" class="svg-small">token budget → SchedulerOutput</text>
+            <text x="726" y="148" class="svg-small">max_num_batched_tokens</text>
           </g>
 
           <path d="M220,124 L246,124" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowA)"/>
           <path d="M450,124 L476,124" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowA)"/>
-          <path d="M680,124 L706,124" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowA)"/>
+          <path d="M680,124 L706,124" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowB)"/>
+          <path d="M805,168 L805,207" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowB)"/>
+          <text x="813" y="192" class="svg-small">SchedulerOutput</text>
 
           <!-- row 2 -->
           <g>
@@ -2932,12 +2939,12 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
             <text x="36" y="278" class="svg-small">token → text → RequestOutput</text>
           </g>
 
-          <path d="M710,254 L686,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowA)"/>
-          <path d="M480,254 L456,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowA)"/>
-          <path d="M250,254 L226,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowA)"/>
+          <path d="M710,254 L686,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowB)"/>
+          <path d="M480,254 L456,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowB)"/>
+          <path d="M250,254 L226,254" stroke="var(--accent2)" stroke-width="2" marker-end="url(#arrowB)"/>
 
           <rect x="20" y="330" width="880" height="46" rx="9" fill="var(--bg3)" stroke="var(--rule)"/>
-          <text x="38" y="358" class="svg-small">启动阶段只做一次：01→02；03–08 每个请求/每个 step 反复执行。KV 分配（05）是调度（04）与前向（06）之间的桥。</text>
+          <text x="38" y="358" class="svg-small">01–02 只做一次；03 每个请求一次；04–08 每个 step 循环。04→05→06 是“调度 → 分块 → 前向”的桥。</text>
         </svg>
         <figcaption>图 6：八段流水线。注意 04 与 05 是“决策”和“资源”两件事：调度器决定要算多少，KV 管理器负责把块准备好。</figcaption>
       </figure>
