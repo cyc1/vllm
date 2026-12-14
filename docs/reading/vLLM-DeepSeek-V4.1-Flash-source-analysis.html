@@ -2641,9 +2641,9 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <text x="140" y="700" class="svg-small">10 process_outputs()</text>
           </g>
 
-          <text x="30" y="740" class="svg-small" data-no-term-link="true">读法：01 是前端取上一轮结果，02–09 是 EngineCore 的 step 循环，10 才是前端输出处理。</text>
+          <text x="30" y="740" class="svg-small" data-no-term-link="true">读法：01 取上一轮结果；02–09 是 step 循环；10 属于 ⑥ 输出层；① 入口层（add_request）在 step 之前完成，不在本图。</text>
         </svg>
-        <figcaption>图 4b：一个 step 的十步调用时序。框内 ②–⑤ 是所属逻辑层，框的颜色是进程：② 引擎层拆成前后端两个对象（LLMEngine / EngineCore），⑤ 执行层拆成 Executor → GPUWorker → GPUModelRunner 三个对象，所以 7 个参与者不等于 6 层；① 入口层在 step 之前完成，⑥ 输出层在 10 里由 OutputProcessor 完成，两者不单列生命线。01 的返回在 09 之后，所以 01 与 02–09 不在同一个调用栈；实线是调用，虚线是返回。</figcaption>
+        <figcaption>图 4b：一个 step 的十步调用时序。框内 ②–⑤ 是所属逻辑层，框的颜色是进程：② 引擎层拆成前后端两个对象（LLMEngine / EngineCore），⑤ 执行层拆成 Executor → GPUWorker → GPUModelRunner 三个对象，所以 7 个参与者不等于 6 层。01 的返回在 09 之后，所以 01 与 02–09 不在同一个调用栈；实线是调用，虚线是返回。</figcaption>
       </figure>
 
       <p>
