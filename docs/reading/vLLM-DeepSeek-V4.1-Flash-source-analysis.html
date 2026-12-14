@@ -528,6 +528,13 @@ td .src { white-space: normal; }
 .svg-mono-lg { font-family: var(--mono); font-size: 11.5px; fill: var(--ink); }
 .svg-white-lg { font-family: var(--sans); font-size: 11.5px; font-weight: 650; fill: var(--bg2); }
 .diagram.kv-diagram svg { min-width: 820px; }
+.diagram.seq-diagram svg { min-width: 860px; }
+.seq-diagram .svg-small {
+  paint-order: stroke;
+  stroke: var(--bg2);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
 
 .steps { margin: 20px 0; counter-reset: step; }
 .step {
@@ -2526,6 +2533,112 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
       </div>
 
       <h3>把六站串起来：一个 step 的调用链</h3>
+      <figure class="diagram seq-diagram">
+        <svg viewBox="0 0 1000 760" role="img" aria-label="一个 step 的十步调用时序图：API Server、EngineCore、Scheduler、KVCacheManager、Executor、GPUWorker、GPUModelRunner">
+          <defs>
+            <marker id="seqArrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="var(--accent)"/>
+            </marker>
+            <marker id="seqArrowMuted" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+            </marker>
+          </defs>
+        
+          <text x="24" y="28" class="svg-title">一个 step 的十步调用时序：谁先调用谁</text>
+          <text x="24" y="50" class="svg-small" data-no-term-link="true">实线 = 调用；虚线 = 返回；01 的返回发生在 09 之后，所以 01 与 02–09 不在同一个调用栈。</text>
+        
+          <!-- process bands -->
+          <text x="30" y="76" class="svg-label" style="fill:var(--accent)">API Server</text>
+          <rect x="24" y="82" width="136" height="3" rx="1.5" fill="var(--accent)"/>
+          <text x="200" y="76" class="svg-label" style="fill:var(--accent2)">EngineCore</text>
+          <rect x="190" y="82" width="510" height="3" rx="1.5" fill="var(--accent2)"/>
+          <text x="740" y="76" class="svg-label" style="fill:var(--accent3)">GPU Worker</text>
+          <rect x="720" y="82" width="260" height="3" rx="1.5" fill="var(--accent3)"/>
+        
+          <!-- process boundaries -->
+          <line x1="175" y1="96" x2="175" y2="710" stroke="var(--rule)" stroke-dasharray="3 6" opacity=".7"/>
+          <line x1="715" y1="96" x2="715" y2="710" stroke="var(--rule)" stroke-dasharray="3 6" opacity=".7"/>
+        
+          <!-- participants -->
+          <rect x="40" y="96" width="100" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="90" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent)">LLMEngine</text>
+          <rect x="200" y="96" width="100" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="250" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">EngineCore</text>
+          <rect x="330" y="96" width="100" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="380" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Scheduler</text>
+          <rect x="455" y="96" width="110" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="510" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent)">KVCacheManager</text>
+          <rect x="585" y="96" width="110" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="640" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Executor</text>
+          <rect x="735" y="96" width="90" height="36" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
+          <text x="780" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUWorker</text>
+          <rect x="865" y="96" width="110" height="36" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
+          <text x="920" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUModelRunner</text>
+        
+          <!-- lifelines -->
+          <g stroke="var(--rule)" stroke-dasharray="5 5">
+            <line x1="90" y1="132" x2="90" y2="710"/>
+            <line x1="250" y1="132" x2="250" y2="710"/>
+            <line x1="380" y1="132" x2="380" y2="710"/>
+            <line x1="510" y1="132" x2="510" y2="710"/>
+            <line x1="640" y1="132" x2="640" y2="710"/>
+            <line x1="780" y1="132" x2="780" y2="710"/>
+            <line x1="920" y1="132" x2="920" y2="710"/>
+          </g>
+        
+          <g data-no-term-link="true">
+          <!-- 01 -->
+          <line x1="90" y1="175" x2="244" y2="175" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="100" y="167" class="svg-small">01 get_output()</text>
+          <text x="205" y="167" class="svg-small">跨进程</text>
+        
+          <!-- 02 -->
+          <path d="M250,225 L290,225 L290,245 L255,245" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="300" y="238" class="svg-small">02 run_busy_loop() → step()</text>
+        
+          <!-- 03 -->
+          <line x1="250" y1="280" x2="374" y2="280" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="260" y="272" class="svg-small">03 schedule()</text>
+        
+          <!-- 04 -->
+          <line x1="380" y1="335" x2="504" y2="335" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="390" y="327" class="svg-small">04 get_computed_blocks() / allocate_slots()</text>
+        
+          <!-- 05 -->
+          <line x1="250" y1="390" x2="634" y2="390" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="260" y="382" class="svg-small">05 execute_model(SchedulerOutput)</text>
+        
+          <!-- 06 -->
+          <line x1="640" y1="445" x2="774" y2="445" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="650" y="437" class="svg-small">06 execute_model()</text>
+          <text x="700" y="460" class="svg-small">collective_rpc</text>
+        
+          <!-- 07 -->
+          <line x1="780" y1="500" x2="914" y2="500" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="790" y="492" class="svg-small">07 execute_model()</text>
+        
+          <!-- 08 -->
+          <path d="M920,555 L960,555 L960,575 L925,575" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="835" y="595" text-anchor="end" class="svg-small">08 prepare_inputs / prepare_attn → Model.forward → Sampler</text>
+        
+          <!-- 09 -->
+          <line x1="250" y1="610" x2="374" y2="610" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="260" y="602" class="svg-small">09 update_from_output()</text>
+        
+          <!-- response -->
+          <line x1="250" y1="650" x2="96" y2="650" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#seqArrowMuted)"/>
+          <text x="170" y="642" text-anchor="middle" class="svg-small">EngineCoreOutputs</text>
+        
+          <!-- 10 -->
+          <path d="M90,690 L130,690 L130,710 L95,710" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seqArrow)"/>
+          <text x="140" y="700" class="svg-small">10 process_outputs()</text>
+          </g>
+
+          <text x="30" y="740" class="svg-small" data-no-term-link="true">读法：01 是前端取上一轮结果，02–09 是 EngineCore 的 step 循环，10 才是前端输出处理。</text>
+        </svg>
+        <figcaption>图 4b：一个 step 的十步调用时序。01 的返回在 09 之后，所以 01 与 02–09 不在同一个调用栈；实线是调用，虚线是返回。</figcaption>
+      </figure>
+
       <p>
         下面不再用缩进树，而是用 10 个步骤明确写出“谁调用谁”。先记住一条：
         <strong>01 与 02–09 不在同一个进程，也不在同一个调用栈。</strong>
