@@ -2162,8 +2162,13 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
         <div class="eyebrow">Architecture & Call Chain</div>
         <h2>架构拆解：一条请求如何穿过六层</h2>
         <p class="lede">
-          vLLM V1 的架构可以用一句话概括：<strong>前端负责“把请求变成 token”，引擎核心负责“决定每一步算什么”，
-          Worker 负责“真的算”，输出层负责“把 token 变回文本”。</strong><sup><a href="#cite-6">[6]</a></sup>
+          这一章不按组件清单讲，而是跟着一条请求走一遍：从 HTTP/LLM 接口进入，依次穿过
+          <strong>入口层 → 引擎层 → 调度层 → KV 层 → 执行层 → 输出层</strong>，最后变成流式文本返回。
+          每一站只回答三个问题：<strong>谁进来、这一层做了什么、交给下一层什么</strong>。
+          <sup><a href="#cite-6">[6]</a></sup>
+        </p>
+        <p class="small">
+          先看一张进程地图：逻辑上的六层，物理上主要落在 API Server、EngineCore、GPU Worker 三类进程里。
         </p>
       </div>
 
@@ -2231,109 +2236,163 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
         <figcaption>图 4：vLLM V1 的多进程分工。调度与 KV 管理集中在 EngineCore，模型执行下沉到每个 GPU 的 Worker，前端只做请求/响应转换。</figcaption>
       </figure>
 
-      <h3>六层组件，各自负责什么</h3>
+      <h3>六层路线图：每一站的输出，就是下一站的输入</h3>
+      <p>
+        先不要急着记类名。把六层想成一条流水线：请求从左边进来，每经过一站就换一种形态，
+        直到右边变成文本。下表最后一列就是“交接物”。
+      </p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>层</th><th>核心组件</th><th>职责</th><th>关键源码</th></tr>
+            <tr><th>站</th><th>核心组件</th><th>这一层做什么</th><th>交给下一层什么</th><th>源码</th></tr>
           </thead>
           <tbody>
             <tr>
-              <td>入口层</td>
+              <td><strong>① 入口层</strong></td>
               <td><span class="mono">LLM</span> / <span class="mono">AsyncLLM</span> / OpenAI Server</td>
-              <td>接收 prompt 或 HTTP 请求，渲染/分词，创建请求，流式返回结果</td>
+              <td>接收 prompt 或 HTTP 请求，渲染/分词，创建请求，准备流式返回。</td>
+              <td>token IDs、采样参数、请求 ID。</td>
               <td><a class="src" data-path="vllm/entrypoints/llm.py" data-line="63">entrypoints/llm.py:63</a></td>
             </tr>
             <tr>
-              <td>引擎层</td>
+              <td><strong>② 引擎层</strong></td>
               <td><span class="mono">LLMEngine</span> / <span class="mono">EngineCore</span> / <span class="mono">EngineCoreProc</span></td>
-              <td>组装配置、驱动 step 循环、处理请求与输出、管理暂停/睡眠/权重更新</td>
-              <td><a class="src" data-path="vllm/v1/engine/llm_engine.py" data-line="54">llm_engine.py:54</a>、<a class="src" data-path="vllm/v1/engine/core.py" data-line="139">core.py:139</a></td>
+              <td>组装配置、驱动 step 循环、处理请求与输出、管理暂停/睡眠/权重更新。</td>
+              <td>一个待调度的请求集合。</td>
+              <td>
+                <a class="src" data-path="vllm/v1/engine/llm_engine.py" data-line="54">llm_engine.py:54</a>、
+                <a class="src" data-path="vllm/v1/engine/core.py" data-line="139">core.py:139</a>
+              </td>
             </tr>
             <tr>
-              <td>调度层</td>
+              <td><strong>③ 调度层</strong></td>
               <td><span class="mono">Scheduler</span> / <span class="mono">SchedulerOutput</span></td>
-              <td>决定每个 step 跑哪些请求、各跑多少 token、分配/抢占哪些块</td>
+              <td>决定每个 step 跑哪些请求、各跑多少 token、分配/抢占哪些块。</td>
+              <td><span class="mono">SchedulerOutput</span>：哪些请求、各跑多少 token、用哪些块。</td>
               <td><a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="105">scheduler.py:105</a></td>
             </tr>
             <tr>
-              <td>KV 层</td>
+              <td><strong>④ KV 层</strong></td>
               <td><span class="mono">KVCacheManager</span> / <span class="mono">BlockPool</span> / <span class="mono">Coordinator</span></td>
-              <td>块分配、前缀查找、引用计数、驱逐、CoW、混合注意力协调</td>
+              <td>块分配、前缀查找、引用计数、驱逐、CoW、混合注意力协调。</td>
+              <td>每个请求的块表行和物理块号。</td>
               <td><a class="src" data-path="vllm/v1/core/kv_cache_manager.py" data-line="132">kv_cache_manager.py:132</a></td>
             </tr>
             <tr>
-              <td>执行层</td>
+              <td><strong>⑤ 执行层</strong></td>
               <td><span class="mono">Executor</span> / <span class="mono">GPUWorker</span> / <span class="mono">GPUModelRunner</span></td>
-              <td>把调度结果变成 GPU 输入，执行前向、采样，返回模型输出</td>
+              <td>把调度结果变成 GPU 输入，执行前向、采样，返回模型输出。</td>
+              <td>sampled token IDs（以及需要回传的 logprobs）。</td>
               <td><a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="213">model_runner.py:213</a></td>
             </tr>
             <tr>
-              <td>输出层</td>
+              <td><strong>⑥ 输出层</strong></td>
               <td><span class="mono">OutputProcessor</span> / <span class="mono">IncrementalDetokenizer</span></td>
-              <td>增量解码、停止字符串检查、构造 <span class="mono">RequestOutput</span></td>
+              <td>增量解码、停止字符串检查、构造 <span class="mono">RequestOutput</span>。</td>
+              <td><span class="mono">RequestOutput</span>：流式文本或最终结果。</td>
               <td><a class="src" data-path="vllm/v1/engine/output_processor.py" data-line="589">output_processor.py:589</a></td>
             </tr>
           </tbody>
         </table>
       </div>
-
-      <h3>一个 step 的完整调用链</h3>
-      <p>
-        下面这条链是 vLLM V1 的“主脊梁”。从 <span class="mono">LLMEngine.step()</span> 开始，
-        到 <span class="mono">OutputProcessor</span> 产出文本结束，中间没有任何隐藏的“大循环”：
-        所有调度决策都在 <span class="mono">Scheduler.schedule()</span>，所有模型执行都在
-        <span class="mono">GPUModelRunner.execute_model()</span>。
+      <p class="small">
+        读这张表时，重点看“交给下一层什么”：它决定了下一层需要什么输入，也解释了为什么六层不能乱序。
       </p>
 
-      <div class="code">
-        <div class="file"><b>一 step 调用链（简化）</b><span>文件与行号见下方标注</span></div>
-        <pre>LLMEngine.<span class="fn">step</span>()                         <span class="cm"># vllm/v1/engine/llm_engine.py:346</span>
-  └─ EngineCore.<span class="fn">get_output</span>()              <span class="cm"># 进程间取回上一步结果</span>
-       └─ EngineCore.<span class="fn">step</span>()                 <span class="cm"># vllm/v1/engine/core.py:713</span>
-            ├─ Scheduler.<span class="fn">schedule</span>()          <span class="cm"># vllm/v1/core/sched/scheduler.py:748</span>
-            │    ├─ KVCacheManager.<span class="fn">get_computed_blocks</span>()
-            │    ├─ KVCacheManager.<span class="fn">allocate_slots</span>()
-            │    └─ 生成 SchedulerOutput
-            ├─ Executor.<span class="fn">execute_model</span>()      <span class="cm"># vllm/v1/executor/abstract.py:291</span>
-            │    └─ GPUWorker.<span class="fn">execute_model</span>()  <span class="cm"># vllm/v1/worker/gpu_worker.py:1538</span>
-            │         └─ GPUModelRunner.<span class="fn">execute_model</span>()  <span class="cm"># model_runner.py:1873</span>
-            │              ├─ <span class="fn">prepare_inputs</span>() / <span class="fn">prepare_attn</span>()
-            │              ├─ Model.<span class="fn">forward</span>()
-            │              └─ Sampler
-            └─ Scheduler.<span class="fn">update_from_output</span>() <span class="cm"># scheduler.py:2564</span>
-                 └─ OutputProcessor.<span class="fn">process_outputs</span>() <span class="cm"># output_processor.py:766</span></pre>
+      <h3>第 1 站 · 入口层：把 prompt 变成可调度的请求</h3>
+      <p>
+        请求从 <span class="mono">LLM.generate()</span>、<span class="mono">AsyncLLM</span>
+        或 OpenAI Server 进入。入口层不碰 GPU，也不决定什么时候跑；它像“前台”，只做三件事：
+        解析请求参数，调用 Renderer/Tokenizer 把文本（或多模态输入）变成 token，
+        再创建 <span class="mono">EngineCoreRequest</span>，并把流式输出所需的状态准备好。
+      </p>
+      <p>
+        多模态请求在这里也会被拆成 token 与 <span class="mono">mm_features</span>；
+        从这一刻起，后面的层看到的已经不是“prompt 字符串”，而是一组 token 和采样参数。
+      </p>
+      <p class="small">
+        <strong>交接物：</strong>token IDs、采样参数、请求 ID，以及“结果要流式返回”的约定。
+        下一站，引擎层会把它放进 step 循环。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/entrypoints/llm.py" data-line="63">entrypoints/llm.py:63</a>
       </div>
 
-      <h3>EngineCore：把“调度”与“执行”解耦</h3>
+      <h3>第 2 站 · 引擎层：用 step 循环把请求推向前</h3>
       <p>
-        <span class="mono">EngineCore</span> 是 V1 的内循环。它持有 <span class="mono">Scheduler</span>、
-        <span class="mono">KVCacheManager</span> 和 <span class="mono">Executor</span>，但自己不碰模型。
-        真正的前向发生在 Worker 进程里。<span class="mono">EngineCore.step()</span> 只做三件事：
-        调度、执行、更新。
-        <a class="src" data-path="vllm/v1/engine/core.py" data-line="713">core.py:713</a>
+        引擎层是 <span class="mono">LLMEngine</span> / <span class="mono">EngineCore</span>。
+        它不决定“这一步跑谁”，也不做前向；它负责把循环转起来。
+        <span class="mono">EngineCore.step()</span> 只做三件事：
+        <strong>调度、执行、更新</strong>。
       </p>
       <p>
-        <span class="mono">EngineCoreProc</span> 是带进程通信的版本：它有一个忙循环，
-        不断从输入队列取请求、推进 step、把输出放回队列。多进程模式下，前端与 EngineCore
-        通过 ZMQ 通信；单进程模式下，<span class="mono">InprocClient</span> 直接调用。
+        多进程模式下，<span class="mono">EngineCoreProc</span> 有一个忙循环：从输入队列取请求、
+        推进 step、把输出放回队列；前端与它通过 ZMQ 通信。单进程模式下，
+        <span class="mono">InprocClient</span> 直接调用，省掉进程边界。
+      </p>
+      <p class="small">
+        <strong>交接物：</strong>一个“待调度”的请求集合。下一步，引擎会问调度器：
+        这一 step 跑谁、各跑多少 token？
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/engine/core.py" data-line="713">core.py:713</a>
         <a class="src" data-path="vllm/v1/engine/core.py" data-line="1877">core.py:1877</a>
         <a class="src" data-path="vllm/v1/engine/core_client.py" data-line="113">core_client.py:113</a>
-      </p>
+      </div>
 
-      <h3>Executor：把“一个 batch”发给所有 Worker</h3>
+      <h3>第 3 站 · 调度层：决定这一步跑谁、跑多少</h3>
+      <p>
+        <span class="mono">Scheduler.schedule()</span> 是“决策层”。它从 waiting/running 队列里挑请求，
+        按 token 预算决定每个请求这一 step 跑多少 token；该 prefill 的 prefill，该 decode 的 decode；
+        显存不够时触发抢占。
+      </p>
+      <p>
+        这里也是连续批处理的落点：每个 step 都重新填批，没有“prefill 阶段”和“decode 阶段”的硬边界。
+        调度器不关心模型结构，只关心“这一步的 token 预算怎么花最划算”。
+      </p>
+      <p>
+        它的输出是 <span class="mono">SchedulerOutput</span>：一份精确的施工单——哪些请求、
+        每个请求跑多少 token、要用哪些块、哪些请求被抢占。
+      </p>
+      <p class="small">
+        <strong>交接物：</strong>施工单。但 token 要写进哪块显存？这要由 KV 层把“逻辑块”变成“物理块”。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="748">scheduler.py:748</a>
+        <a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="2564">scheduler.py:2564</a>
+      </div>
+
+      <h3>第 4 站 · KV 层：给每个请求发块</h3>
+      <p>
+        KV 层由 <span class="mono">KVCacheManager</span>、<span class="mono">BlockPool</span>
+        和 <span class="mono">Coordinator</span> 组成。它先做前缀查找：能复用的块直接挂到请求上；
+        不够的再分配新块；分配不到就返回失败，让调度器决定是否抢占。
+      </p>
+      <p>
+        块不是裸显存，而是带引用计数、哈希和空闲链表指针的对象。共享、CoW、驱逐、
+        混合注意力协调，最后都落到“块”这个粒度上。调度器拿到的是块号，不是地址；
+        真正的地址要等执行层结合 stride 算。
+      </p>
+      <p class="small">
+        <strong>交接物：</strong>每个请求的块表行和物理块号。
+        下一站，执行层会把这些块号翻译成 GPU 地址。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/core/kv_cache_manager.py" data-line="132">kv_cache_manager.py:132</a>
+        <a class="src" data-path="vllm/v1/core/block_pool.py" data-line="809">block_pool.py:809</a>
+      </div>
+
+      <h3>第 5 站 · 执行层：把块表变成 GPU 输入并完成前向</h3>
       <p>
         <span class="mono">Executor.execute_model()</span> 本身不做计算，它把
         <span class="mono">SchedulerOutput</span> 通过 <span class="mono">collective_rpc</span>
-        发给所有 Worker；只有输出 rank 的返回值被保留。TP/PP/DP 的差异，主要体现为
-        Executor 的实现和 Worker 之间的通信拓扑，而不是调度逻辑。
-        <a class="src" data-path="vllm/v1/executor/multiproc_executor.py" data-line="429">multiproc_executor.py:429</a>
+        发给所有 Worker；只有输出 rank 的返回值被保留。TP/PP/DP 的差异，主要体现为 Executor 的实现
+        和 Worker 之间的通信拓扑，而不是调度逻辑。
       </p>
-
-      <h3>GPUModelRunner：把“调度结果”翻译成“GPU 输入”</h3>
       <p>
-        这是最容易低估的一层。调度器只给出“每个请求调度多少 token、新块号是什么”，
-        ModelRunner 需要把它翻译成模型能吃的张量：
+        真正干活的是 <span class="mono">GPUWorker → GPUModelRunner</span>。
+        这是最容易低估的一层：调度器只给出“每个请求调度多少 token、新块号是什么”，
+        ModelRunner 要把它翻译成模型能吃的张量：
       </p>
       <div class="grid-2">
         <div class="card">
@@ -2361,16 +2420,73 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
         <span class="mono">forward_context</span>，调用 <span class="mono">self.model(...)</span>。
         模型返回 hidden states 后，最后一个 PP rank 取出每个请求最后一个有效 token 的 hidden state，
         经 <span class="mono">lm_head</span> 得到 logits，再交给 Sampler。
-        <a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="2156">model_runner.py:2156</a>
       </p>
+      <p class="small">
+        <strong>交接物：</strong>sampled token IDs（以及需要回传的 logprobs）。
+        它们还不是文本，下一步要交给输出层。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/executor/multiproc_executor.py" data-line="429">multiproc_executor.py:429</a>
+        <a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="1873">model_runner.py:1873</a>
+        <a class="src" data-path="vllm/v1/worker/gpu/model_runner.py" data-line="2156">model_runner.py:2156</a>
+      </div>
+
+      <h3>第 6 站 · 输出层：把 token 变回文本</h3>
+      <p>
+        <span class="mono">OutputProcessor.process_outputs()</span> 接收采样结果，做增量 detokenize；
+        检查停止字符串、stop token、长度限制等条件；把新生成的文本片段包装成
+        <span class="mono">RequestOutput</span>，流式返回给客户端。
+      </p>
+      <p>
+        同时，<span class="mono">Scheduler.update_from_output()</span> 会把新 token 追加到请求状态，
+        判断它是否结束。如果没结束，请求回到下一轮 step；如果结束，释放它占用的 KV 块。
+      </p>
+      <p class="small">
+        <strong>交接物：</strong>RequestOutput（流式文本或最终结果）。
+        如果请求还没停，它会回到第 2 站，进入下一个 step——这就是自回归的循环。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/engine/output_processor.py" data-line="589">output_processor.py:589</a>
+        <a class="src" data-path="vllm/v1/engine/output_processor.py" data-line="766">output_processor.py:766</a>
+        <a class="src" data-path="vllm/v1/core/sched/scheduler.py" data-line="2564">scheduler.py:2564</a>
+      </div>
+
+      <h3>把六站串起来：一个 step 的调用链</h3>
+      <p>
+        把上面的六站压缩成一条调用链，就是 vLLM V1 的“主脊梁”。读这条链时，可以对照六站：
+        <span class="mono">Scheduler</span> 是第 3 站，<span class="mono">KVCacheManager</span> 是第 4 站，
+        <span class="mono">GPUModelRunner</span> 是第 5 站，<span class="mono">OutputProcessor</span> 是第 6 站。
+        中间没有隐藏的“大循环”：所有调度决策都在 <span class="mono">Scheduler.schedule()</span>，
+        所有模型执行都在 <span class="mono">GPUModelRunner.execute_model()</span>。
+      </p>
+
+      <div class="code">
+        <div class="file"><b>一 step 调用链（简化）</b><span>文件与行号见下方标注</span></div>
+        <pre>LLMEngine.<span class="fn">step</span>()                         <span class="cm"># vllm/v1/engine/llm_engine.py:346</span>
+  └─ EngineCore.<span class="fn">get_output</span>()              <span class="cm"># 进程间取回上一步结果</span>
+       └─ EngineCore.<span class="fn">step</span>()                 <span class="cm"># vllm/v1/engine/core.py:713</span>
+            ├─ Scheduler.<span class="fn">schedule</span>()          <span class="cm"># vllm/v1/core/sched/scheduler.py:748</span>
+            │    ├─ KVCacheManager.<span class="fn">get_computed_blocks</span>()
+            │    ├─ KVCacheManager.<span class="fn">allocate_slots</span>()
+            │    └─ 生成 SchedulerOutput
+            ├─ Executor.<span class="fn">execute_model</span>()      <span class="cm"># vllm/v1/executor/abstract.py:291</span>
+            │    └─ GPUWorker.<span class="fn">execute_model</span>()  <span class="cm"># vllm/v1/worker/gpu_worker.py:1538</span>
+            │         └─ GPUModelRunner.<span class="fn">execute_model</span>()  <span class="cm"># model_runner.py:1873</span>
+            │              ├─ <span class="fn">prepare_inputs</span>() / <span class="fn">prepare_attn</span>()
+            │              ├─ Model.<span class="fn">forward</span>()
+            │              └─ Sampler
+            └─ Scheduler.<span class="fn">update_from_output</span>() <span class="cm"># scheduler.py:2564</span>
+                 └─ OutputProcessor.<span class="fn">process_outputs</span>() <span class="cm"># output_processor.py:766</span></pre>
+      </div>
 
       <div class="callout">
         <span class="label">Architecture Insight</span>
         <p>
-          vLLM 的架构不是“一个大类包打天下”，而是把<strong>决策（Scheduler）</strong>、
-          <strong>资源（KVCacheManager）</strong>、<strong>执行（Worker/ModelRunner）</strong>、
-          <strong>表示（OutputProcessor）</strong>拆成四个可独立演进的层。
-          这也是为什么它能在不重写主循环的前提下，接入新的注意力后端、新的 KV Connector、新的硬件平台。
+          六层是“流程视角”；如果再抽象一层，从职责看，核心只有四件事：
+          <strong>决策（Scheduler）</strong>、<strong>资源（KVCacheManager）</strong>、
+          <strong>执行（Worker/ModelRunner）</strong>、<strong>表示（OutputProcessor）</strong>。
+          它们可以独立演进，这也是为什么 vLLM 能在不重写主循环的前提下，
+          接入新的注意力后端、新的 KV Connector、新的硬件平台。
         </p>
       </div>
     </section>
