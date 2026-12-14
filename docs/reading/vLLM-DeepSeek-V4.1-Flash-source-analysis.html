@@ -1808,76 +1808,104 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
       </div>
 
       <figure class="diagram">
-        <svg viewBox="0 0 920 470" role="img" aria-label="静态批处理与连续批处理的时间线对比">
-          <text x="20" y="28" class="svg-title">静态批处理 vs 连续批处理</text>
-          <text x="20" y="50" class="svg-small">横轴为调度 step；色块表示该请求正在占用 GPU；灰色表示 GPU 空转</text>
+        <svg viewBox="0 0 1000 570" role="img" aria-label="静态批处理与连续批处理在 8 个调度 step 上的时间线对比">
+  <text x="24" y="34" class="svg-title">静态批处理 vs 连续批处理：同样 8 个 step，差在 GPU 有没有空转</text>
+  <text x="24" y="58" class="svg-small" data-no-term-link="true">横轴 = 调度 step；每个格子 1 个 step；色块 = 请求占用 GPU；灰色 = GPU 空转。</text>
 
-          <!-- static -->
-          <text x="20" y="92" class="svg-label">静态批处理</text>
-          <g>
-            <rect x="180" y="72" width="180" height="28" rx="5" fill="var(--accent)" opacity=".9"/>
-            <text x="270" y="91" text-anchor="middle" class="svg-white">请求 A（长）</text>
-            <rect x="180" y="106" width="90" height="28" rx="5" fill="var(--accent2)" opacity=".9"/>
-            <text x="225" y="125" text-anchor="middle" class="svg-white">B</text>
-            <rect x="180" y="140" width="60" height="28" rx="5" fill="var(--accent3)" opacity=".9"/>
-            <text x="210" y="159" text-anchor="middle" class="svg-white">C</text>
-            <rect x="240" y="106" width="120" height="62" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
-            <text x="300" y="141" text-anchor="middle" class="svg-small">B/C 已完成，但 GPU 等待 A</text>
-          </g>
+  <g data-no-term-link="true">
+    <rect x="24" y="80" width="10" height="10" rx="2" fill="var(--accent)"/>
+    <text x="40" y="89" class="svg-small">A / F（长请求）</text>
+    <rect x="150" y="80" width="10" height="10" rx="2" fill="var(--accent2)"/>
+    <text x="166" y="89" class="svg-small">B / D</text>
+    <rect x="220" y="80" width="10" height="10" rx="2" fill="var(--accent3)"/>
+    <text x="236" y="89" class="svg-small">C / E</text>
+    <rect x="300" y="80" width="10" height="10" rx="2" fill="var(--bg3)" stroke="var(--rule)"/>
+    <text x="316" y="89" class="svg-small">GPU 空转</text>
+  </g>
 
-          <g>
-            <rect x="390" y="72" width="130" height="28" rx="5" fill="var(--accent)" opacity=".9"/>
-            <text x="455" y="91" text-anchor="middle" class="svg-white">请求 D</text>
-            <rect x="390" y="106" width="80" height="28" rx="5" fill="var(--accent2)" opacity=".9"/>
-            <text x="430" y="125" text-anchor="middle" class="svg-white">E</text>
-            <rect x="470" y="106" width="50" height="62" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
-          </g>
-          <text x="540" y="125" class="svg-small">下一批必须等上一批整体结束</text>
+  <!-- shared step grid -->
+  <g stroke="var(--rule)" stroke-width="1" opacity=".55">
+    <line x1="240" y1="130" x2="240" y2="510"/>
+    <line x1="300" y1="130" x2="300" y2="510"/>
+    <line x1="360" y1="130" x2="360" y2="510"/>
+    <line x1="420" y1="130" x2="420" y2="510"/>
+    <line x1="480" y1="130" x2="480" y2="510"/>
+    <line x1="540" y1="130" x2="540" y2="510"/>
+    <line x1="600" y1="130" x2="600" y2="510"/>
+    <line x1="660" y1="130" x2="660" y2="510"/>
+    <line x1="720" y1="130" x2="720" y2="510"/>
+  </g>
+  <line x1="240" y1="510" x2="724" y2="510" stroke="var(--rule)"/>
+  <text x="270" y="530" text-anchor="middle" class="svg-small">step 1</text>
+  <text x="330" y="530" text-anchor="middle" class="svg-small">2</text>
+  <text x="390" y="530" text-anchor="middle" class="svg-small">3</text>
+  <text x="450" y="530" text-anchor="middle" class="svg-small">4</text>
+  <text x="510" y="530" text-anchor="middle" class="svg-small">5</text>
+  <text x="570" y="530" text-anchor="middle" class="svg-small">6</text>
+  <text x="630" y="530" text-anchor="middle" class="svg-small">7</text>
+  <text x="690" y="530" text-anchor="middle" class="svg-small">8</text>
 
-          <!-- divider -->
-          <line x1="20" y1="200" x2="900" y2="200" stroke="var(--rule)"/>
+  <!-- static batching -->
+  <text x="24" y="160" class="svg-label svg-term-link" tabindex="0" role="link" aria-label="查看术语：静态批处理">静态批处理</text>
+  <text x="24" y="178" class="svg-small">整批同进同出</text>
+  <text x="240" y="142" class="svg-small">Batch 1</text>
 
-          <!-- continuous -->
-          <text x="20" y="240" class="svg-label">连续批处理</text>
-          <g>
-            <rect x="180" y="220" width="300" height="26" rx="5" fill="var(--accent)" opacity=".9"/>
-            <text x="330" y="238" text-anchor="middle" class="svg-white">请求 A（长）</text>
-            <rect x="180" y="252" width="150" height="26" rx="5" fill="var(--accent2)" opacity=".9"/>
-            <text x="255" y="270" text-anchor="middle" class="svg-white">B</text>
-            <rect x="180" y="284" width="100" height="26" rx="5" fill="var(--accent3)" opacity=".9"/>
-            <text x="230" y="302" text-anchor="middle" class="svg-white">C</text>
-            <rect x="340" y="252" width="140" height="26" rx="5" fill="var(--accent2)" opacity=".65"/>
-            <text x="410" y="270" text-anchor="middle" class="svg-white">D 进入</text>
-            <rect x="380" y="284" width="100" height="26" rx="5" fill="var(--accent3)" opacity=".65"/>
-            <text x="430" y="302" text-anchor="middle" class="svg-white">E 进入</text>
-            <rect x="480" y="220" width="120" height="26" rx="5" fill="var(--accent)" opacity=".65"/>
-            <text x="540" y="238" text-anchor="middle" class="svg-white">F 进入</text>
-          </g>
+  <rect x="240" y="150" width="360" height="28" rx="5" fill="var(--accent)"/>
+  <text x="420" y="169" text-anchor="middle" class="svg-white">A（长）</text>
+  <rect x="240" y="186" width="180" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="330" y="205" text-anchor="middle" class="svg-white">B</text>
+  <rect x="240" y="222" width="120" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="300" y="241" text-anchor="middle" class="svg-white">C</text>
 
-          <!-- step grid -->
-          <g stroke="var(--rule)" stroke-width="1">
-            <line x1="180" y1="330" x2="180" y2="360"/>
-            <line x1="240" y1="330" x2="240" y2="360"/>
-            <line x1="300" y1="330" x2="300" y2="360"/>
-            <line x1="360" y1="330" x2="360" y2="360"/>
-            <line x1="420" y1="330" x2="420" y2="360"/>
-            <line x1="480" y1="330" x2="480" y2="360"/>
-            <line x1="540" y1="330" x2="540" y2="360"/>
-            <line x1="600" y1="330" x2="600" y2="360"/>
-            <line x1="660" y1="330" x2="660" y2="360"/>
-          </g>
-          <text x="210" y="380" text-anchor="middle" class="svg-small">step 1</text>
-          <text x="270" y="380" text-anchor="middle" class="svg-small">2</text>
-          <text x="330" y="380" text-anchor="middle" class="svg-small">3</text>
-          <text x="390" y="380" text-anchor="middle" class="svg-small">4</text>
-          <text x="450" y="380" text-anchor="middle" class="svg-small">5</text>
-          <text x="510" y="380" text-anchor="middle" class="svg-small">6</text>
-          <text x="570" y="380" text-anchor="middle" class="svg-small">7</text>
-          <text x="630" y="380" text-anchor="middle" class="svg-small">8</text>
+  <rect x="420" y="186" width="180" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
+  <text x="510" y="205" text-anchor="middle" class="svg-small">GPU 空转</text>
+  <rect x="360" y="222" width="240" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
+  <text x="480" y="241" text-anchor="middle" class="svg-small">GPU 空转</text>
 
-          <text x="20" y="425" class="svg-small">每个 step 都重新计算：谁还在跑、谁刚到达、谁可以结束；新请求可以在任意 step 插入，已完成请求立刻释放块。</text>
-        </svg>
-        <figcaption>图 2：静态批处理把 GPU 绑定在“最长请求”上；连续批处理在每个 step 重新填批，短请求结束后空出的算力立刻被新请求利用。</figcaption>
+  <line x1="600" y1="130" x2="600" y2="322" stroke="var(--accent2)" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <text x="606" y="142" class="svg-small">A 结束，整批才能换</text>
+
+  <text x="660" y="246" text-anchor="middle" class="svg-small">Batch 2</text>
+  <rect x="600" y="258" width="120" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="660" y="277" text-anchor="middle" class="svg-white">D 进入</text>
+  <rect x="600" y="294" width="120" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="660" y="313" text-anchor="middle" class="svg-white">E 进入</text>
+
+  <text x="740" y="170" class="svg-small">短请求结束后，GPU 只能</text>
+  <text x="740" y="190" class="svg-small">等最长请求；下一批要</text>
+  <text x="740" y="210" class="svg-small">等整批结束。</text>
+
+  <line x1="24" y1="350" x2="976" y2="350" stroke="var(--rule)"/>
+
+  <!-- continuous batching -->
+  <text x="24" y="380" class="svg-label svg-term-link" tabindex="0" role="link" aria-label="查看术语：连续批处理">连续批处理</text>
+  <text x="24" y="398" class="svg-small">每一步重新填批</text>
+  <text x="230" y="427" text-anchor="end" class="svg-small">slot 1</text>
+  <text x="230" y="461" text-anchor="end" class="svg-small">slot 2</text>
+  <text x="230" y="495" text-anchor="end" class="svg-small">slot 3</text>
+
+  <rect x="240" y="410" width="360" height="28" rx="5" fill="var(--accent)"/>
+  <text x="420" y="429" text-anchor="middle" class="svg-white">A（长）</text>
+  <rect x="600" y="410" width="120" height="28" rx="5" fill="var(--accent)" opacity=".72"/>
+  <text x="660" y="429" text-anchor="middle" class="svg-white">F 进入</text>
+
+  <rect x="240" y="444" width="180" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="330" y="463" text-anchor="middle" class="svg-white">B</text>
+  <rect x="420" y="444" width="180" height="28" rx="5" fill="var(--accent2)" opacity=".72"/>
+  <text x="510" y="463" text-anchor="middle" class="svg-white">D 进入</text>
+
+  <rect x="240" y="478" width="120" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="300" y="497" text-anchor="middle" class="svg-white">C</text>
+  <rect x="360" y="478" width="180" height="28" rx="5" fill="var(--accent3)" opacity=".72"/>
+  <text x="450" y="497" text-anchor="middle" class="svg-white">E 进入</text>
+
+  <text x="740" y="440" class="svg-small">短请求一结束，空出的</text>
+  <text x="740" y="460" class="svg-small">slot 立刻给新请求；</text>
+  <text x="740" y="480" class="svg-small">不需要等整批结束。</text>
+
+  <text x="24" y="552" class="svg-label" data-no-term-link="true">关键差别：静态批处理等最长请求，短请求结束后 GPU 空转；连续批处理每个 step 重新填批，空出的 slot 立刻给新请求。</text>
+</svg>
+        <figcaption>图 2：同样 8 个 step 的时间线。静态批处理把 GPU 绑定在最长请求上，短请求结束后只能空转；连续批处理每个 step 重新填批，空出的 slot 立刻给新请求。</figcaption>
       </figure>
 
       <h3>调度器的心智模型：没有“阶段”，只有“差额”</h3>
