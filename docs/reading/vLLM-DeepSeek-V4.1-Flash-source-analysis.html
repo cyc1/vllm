@@ -2560,30 +2560,37 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <line x1="715" y1="96" x2="715" y2="710" stroke="var(--rule)" stroke-dasharray="3 6" opacity=".7"/>
         
           <!-- participants -->
-          <rect x="40" y="96" width="100" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
-          <text x="90" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent)">LLMEngine</text>
-          <rect x="200" y="96" width="100" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
-          <text x="250" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">EngineCore</text>
-          <rect x="330" y="96" width="100" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
-          <text x="380" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Scheduler</text>
-          <rect x="455" y="96" width="110" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
-          <text x="510" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent)">KVCacheManager</text>
-          <rect x="585" y="96" width="110" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
-          <text x="640" y="119" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Executor</text>
-          <rect x="735" y="96" width="90" height="36" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
-          <text x="780" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUWorker</text>
-          <rect x="865" y="96" width="110" height="36" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
-          <text x="920" y="119" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUModelRunner</text>
+          <rect x="40" y="96" width="100" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="90" y="114" text-anchor="middle" class="svg-label" style="fill:var(--accent)">LLMEngine</text>
+          <text x="90" y="132" text-anchor="middle" class="svg-small" style="stroke:none">② 引擎层</text>
+          <rect x="200" y="96" width="100" height="44" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="250" y="114" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">EngineCore</text>
+          <text x="250" y="132" text-anchor="middle" class="svg-small" style="stroke:none">② 引擎层</text>
+          <rect x="330" y="96" width="100" height="44" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="380" y="114" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Scheduler</text>
+          <text x="380" y="132" text-anchor="middle" class="svg-small" style="stroke:none">③ 调度层</text>
+          <rect x="455" y="96" width="110" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="510" y="114" text-anchor="middle" class="svg-mono" style="fill:var(--accent)">KVCacheManager</text>
+          <text x="510" y="132" text-anchor="middle" class="svg-small" style="stroke:none">④ KV 层</text>
+          <rect x="585" y="96" width="110" height="44" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="640" y="114" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">Executor</text>
+          <text x="640" y="132" text-anchor="middle" class="svg-small" style="stroke:none">⑤ 执行层</text>
+          <rect x="735" y="96" width="90" height="44" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
+          <text x="780" y="114" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUWorker</text>
+          <text x="780" y="132" text-anchor="middle" class="svg-small" style="stroke:none">⑤ 执行层</text>
+          <rect x="865" y="96" width="110" height="44" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
+          <text x="920" y="114" text-anchor="middle" class="svg-mono" style="fill:var(--accent3)">GPUModelRunner</text>
+          <text x="920" y="132" text-anchor="middle" class="svg-small" style="stroke:none">⑤ 执行层</text>
         
           <!-- lifelines -->
           <g stroke="var(--rule)" stroke-dasharray="5 5">
-            <line x1="90" y1="132" x2="90" y2="710"/>
-            <line x1="250" y1="132" x2="250" y2="710"/>
-            <line x1="380" y1="132" x2="380" y2="710"/>
-            <line x1="510" y1="132" x2="510" y2="710"/>
-            <line x1="640" y1="132" x2="640" y2="710"/>
-            <line x1="780" y1="132" x2="780" y2="710"/>
-            <line x1="920" y1="132" x2="920" y2="710"/>
+            <line x1="90" y1="145" x2="90" y2="710"/>
+            <line x1="250" y1="145" x2="250" y2="710"/>
+            <line x1="380" y1="145" x2="380" y2="710"/>
+            <line x1="510" y1="145" x2="510" y2="710"/>
+            <line x1="640" y1="145" x2="640" y2="710"/>
+            <line x1="780" y1="145" x2="780" y2="710"/>
+            <line x1="920" y1="145" x2="920" y2="710"/>
           </g>
         
           <g data-no-term-link="true">
@@ -2636,7 +2643,7 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
 
           <text x="30" y="740" class="svg-small" data-no-term-link="true">读法：01 是前端取上一轮结果，02–09 是 EngineCore 的 step 循环，10 才是前端输出处理。</text>
         </svg>
-        <figcaption>图 4b：一个 step 的十步调用时序。01 的返回在 09 之后，所以 01 与 02–09 不在同一个调用栈；实线是调用，虚线是返回。</figcaption>
+        <figcaption>图 4b：一个 step 的十步调用时序。框内 ②–⑤ 是所属逻辑层，框的颜色是进程：② 引擎层拆成前后端两个对象（LLMEngine / EngineCore），⑤ 执行层拆成 Executor → GPUWorker → GPUModelRunner 三个对象，所以 7 个参与者不等于 6 层；① 入口层在 step 之前完成，⑥ 输出层在 10 里由 OutputProcessor 完成，两者不单列生命线。01 的返回在 09 之后，所以 01 与 02–09 不在同一个调用栈；实线是调用，虚线是返回。</figcaption>
       </figure>
 
       <p>
