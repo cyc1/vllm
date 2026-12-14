@@ -1641,23 +1641,151 @@ git describe --tags --always
 
       <h3>内核侧：页表如何变成访存地址</h3>
       <p>
-        在注意力内核里，页表就是一张 <span class="mono">int32</span> 的二维表：
-        第 <span class="mono">i</span> 行对应第 <span class="mono">i</span> 个请求，第 <span class="mono">j</span> 列对应逻辑块号。
-        内核用 <span class="mono">position // block_size</span> 找到列，读出物理块号，再乘上块的 stride 得到真实地址。
+        把这件事拆成两条路径：<strong>读 KV</strong> 是“token 位置 → 逻辑块 → 查页表 → 物理块 → 算地址”；
+        <strong>写 KV</strong> 是“新 token → 预计算 slot → 按 slot 散射写”。
+        两条路径都不搬动整段 KV，只改一个整数索引。
       </p>
-      <p>
-        以 Triton 统一注意力内核为例：<span class="mono">block_tables_ptr</span> 在 L306 传入，
-        在 L581–L582 按 <span class="mono">seq_offset // BLOCK_SIZE</span> 读取物理块号，
-        随后在 L626–L632 用物理块号计算 K/V 缓存的偏移。
+
+      <h4>读路径：position 如何变成一个访存地址</h4>
+      <div class="steps">
+        <div class="step">
+          <h4>先定位请求行</h4>
+          <p>
+            <span class="mono">block_tables</span> 是一张 <span class="mono">int32</span> 二维表，
+            形状是 <span class="mono">[num_reqs, max_blocks_per_req]</span>。第
+            <span class="mono">i</span> 行是请求 <span class="mono">i</span> 的页表；行内第
+            <span class="mono">j</span> 列是它的第 <span class="mono">j</span> 个逻辑块。
+          </p>
+        </div>
+        <div class="step">
+          <h4>token 位置 → 逻辑块 + 块内偏移</h4>
+          <p>
+            设 token 在序列中的位置为 <span class="mono">position</span>，块大小为
+            <span class="mono">block_size</span>，则：
+          </p>
+          <div class="code"><pre>logical_block = position // block_size   <span class="cm"># 查页表的列号</span>
+offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot</span></pre></div>
+        </div>
+        <div class="step">
+          <h4>逻辑块 → 物理块</h4>
+          <p>用请求行号和逻辑块号查页表，得到物理块号：</p>
+          <div class="code"><pre>physical_block = block_tables[req_idx, logical_block]</pre></div>
+          <p class="small">
+            页表里存的是<strong>物理块号</strong>，不是显存地址；物理块号还要结合 stride
+            才能变成地址。
+          </p>
+        </div>
+        <div class="step">
+          <h4>物理块 + 块内偏移 → 最终地址</h4>
+          <p>以 Triton 统一注意力内核的 4D KV cache 布局为例：</p>
+          <div class="code"><pre>addr = base
+     + physical_block * block_stride      <span class="cm"># 跳到物理块</span>
+     + offset_in_block * token_stride     <span class="cm"># 跳到块内 slot</span>
+     + kv_head * head_stride              <span class="cm"># 跳到 KV head</span>
+     + dim * dim_stride                   <span class="cm"># 跳到 head 内偏移</span></pre></div>
+          <p class="small">
+            K 和 V 各有一套 base 与 stride；不同 backend 的 stride 顺序可能不同，
+            但“块号 × 块 stride + 块内偏移 × token stride”这个骨架不变。
+          </p>
+        </div>
+      </div>
+
+      <h4>Triton 内核里的对应代码</h4>
+      <p>把上面的公式和 <span class="mono">triton_unified_attention.py</span> 对齐：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>步骤</th><th>代码</th><th>含义</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>选请求行</td>
+              <td><span class="mono">block_table_offset = seq_idx * block_table_stride</span>（L526）</td>
+              <td><span class="mono">seq_idx</span> 是请求行号，偏移到该请求的页表行。</td>
+            </tr>
+            <tr>
+              <td>逻辑块 → 物理块</td>
+              <td><span class="mono">physical_block_idx = tl.load(block_tables_ptr + block_table_offset + seq_offset // BLOCK_SIZE)</span>（L581–L583）</td>
+              <td><span class="mono">seq_offset // BLOCK_SIZE</span> 是逻辑块号，load 出来的是物理块号。</td>
+            </tr>
+            <tr>
+              <td>物理块 + 偏移 → 地址</td>
+              <td><span class="mono">v_offset = physical_block_idx * stride_v_cache_0 + ... + (seq_offset % BLOCK_SIZE) * stride_v_cache_1</span>（L625–L630）</td>
+              <td>块号 × 块 stride；块内偏移 × token stride；再叠加 KV head 与 head dim。</td>
+            </tr>
+            <tr>
+              <td>K 同理</td>
+              <td><span class="mono">k_offset = ...</span>（L631–L636）</td>
+              <td>K/V 使用各自的 cache base 与 stride。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">
+        关键区别：<span class="mono">seq_offset // BLOCK_SIZE</span> 是<strong>查页表用的逻辑块号</strong>；
+        <span class="mono">seq_offset % BLOCK_SIZE</span> 是<strong>不查表、直接参与地址计算的块内偏移</strong>。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="vllm/v1/attention/ops/triton_unified_attention.py" data-line="526">triton_unified_attention.py:526</a>
         <a class="src" data-path="vllm/v1/attention/ops/triton_unified_attention.py" data-line="581">triton_unified_attention.py:581</a>
-      </p>
+        <a class="src" data-path="vllm/v1/attention/ops/triton_unified_attention.py" data-line="625">triton_unified_attention.py:625</a>
+      </div>
+
+      <h4>写路径：slot_mapping 为什么不用再查页表</h4>
       <p>
-        KV 的写入则走另一条路：<span class="mono">slot_mapping</span> 把每个新 token 映射到一个全局 slot，
-        <span class="mono">reshape_and_cache</span> 内核再按 <span class="mono">slot / block_size</span> 与
-        <span class="mono">slot % block_size</span> 散射写入。
-        <a class="src" data-path="csrc/cache_kernels.cu" data-line="266">csrc/cache_kernels.cu:266</a>
-        <a class="src" data-path="vllm/v1/attention/backends/flash_attn.py" data-line="1635">flash_attn.py:1635</a>
+        写入时，模型执行器在准备输入阶段已经把“每个新 token 要写到哪个物理 slot”算好，放进
+        <span class="mono">slot_mapping</span>。slot 的定义是：
       </p>
+      <div class="code"><pre>slot = physical_block * block_size + offset_in_block</pre></div>
+      <div class="steps">
+        <div class="step">
+          <h4>分配物理块</h4>
+          <p>
+            调度器/KV 管理器为新 token 分配物理块，得到
+            <span class="mono">physical_block</span>。
+          </p>
+        </div>
+        <div class="step">
+          <h4>算出块内偏移</h4>
+          <p>
+            根据 token 在块内的位置得到 <span class="mono">offset_in_block</span>，
+            与块号组合成全局 slot。
+          </p>
+        </div>
+        <div class="step">
+          <h4>散射写入</h4>
+          <p>
+            <span class="mono">reshape_and_cache</span> 内核按
+            <span class="mono">block_idx = slot / block_size</span>、
+            <span class="mono">block_offset = slot % block_size</span> 直接写 K/V（L283–L284）。
+          </p>
+        </div>
+      </div>
+      <p>
+        所以读路径是“逻辑块号 → 物理块号”的<strong>查表</strong>；写路径是
+        “物理块号 + 块内偏移”的<strong>预计算</strong>。两者最终落到同一个物理 KV 缓存布局，
+        只是方向相反。
+      </p>
+      <div class="refs">
+        <a class="src" data-path="csrc/cache_kernels.cu" data-line="266">csrc/cache_kernels.cu:266</a>
+        <a class="src" data-path="csrc/cache_kernels.cu" data-line="283">csrc/cache_kernels.cu:283</a>
+        <a class="src" data-path="vllm/v1/attention/backends/flash_attn.py" data-line="1635">flash_attn.py:1635</a>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>维度</th><th>读路径（注意力）</th><th>写路径（KV 写入）</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>入口</td><td>token 的 <span class="mono">position</span></td><td>新 token 的 <span class="mono">slot</span></td></tr>
+            <tr><td>关键结构</td><td><span class="mono">block_tables</span></td><td><span class="mono">slot_mapping</span></td></tr>
+            <tr><td>是否查页表</td><td>是</td><td>否，slot 已编码物理位置</td></tr>
+            <tr><td>地址计算</td><td><span class="mono">physical_block * block_stride + offset * token_stride</span></td><td><span class="mono">block_idx = slot / block_size; block_offset = slot % block_size</span></td></tr>
+            <tr><td>内核</td><td><span class="mono">triton_unified_attention</span></td><td><span class="mono">reshape_and_cache</span></td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="callout">
         <span class="label">Design Insight</span>
