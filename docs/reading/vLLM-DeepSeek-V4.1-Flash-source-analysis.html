@@ -1031,8 +1031,10 @@ footer .sources a { color: #8fc7b4; }
           <span class="mono">e1881041a3a65e75c8cb91dc41b02172564462cd</span> 为准。
         </p>
         <p>
-          正文中带<strong>虚线下划线</strong>的技术词都可以点击，直接跳到文末
-          <a href="#glossary">术语解释</a>。示意图中的关键标签也可以点击；每张复杂示意图下方还附有“图中术语”快捷入口。
+          正文中带<strong>虚线下划线</strong>的技术词，需要按住
+          <span class="mono">⌘</span>/<span class="mono">Ctrl</span> 再点击，才会跳到文末
+          <a href="#glossary">术语解释</a>，避免阅读时误触；键盘聚焦后按 Enter 仍可直接跳转。
+          示意图中的关键标签和“图中术语”快捷入口也遵循同样规则。
         </p>
       </div>
       <noscript>
@@ -4564,7 +4566,7 @@ find vllm -name <span class="str">"*.py"</span> -exec cat {} + | wc -l</pre>
       a.className = 'term-link';
       a.href = '#' + m.id;
       a.textContent = m.text;
-      a.title = '查看术语：' + m.text;
+      a.title = '按住 ⌘/Ctrl 点击查看术语：' + m.text;
       a.setAttribute('data-term', m.id);
       frag.appendChild(a);
       cursor = m.end;
@@ -4647,6 +4649,12 @@ find vllm -name <span class="str">"*.py"</span> -exec cat {} + | wc -l</pre>
     window.location.hash = '#' + id;
   }
 
+  function termJumpAllowed(event) {
+    if (event.detail === 0) { return true; }
+    if (window.matchMedia && window.matchMedia('(hover: none)').matches) { return true; }
+    return event.metaKey || event.ctrlKey;
+  }
+
   document.querySelectorAll('main svg text').forEach(function (text) {
     if (text.closest('a') || text.closest('[data-no-term-link]')) { return; }
     var label = (text.textContent || '').trim();
@@ -4660,7 +4668,11 @@ find vllm -name <span class="str">"*.py"</span> -exec cat {} + | wc -l</pre>
     text.setAttribute('tabindex', '0');
     text.setAttribute('role', 'link');
     text.setAttribute('aria-label', '查看术语：' + hit[0]);
-    text.addEventListener('click', function () { goToTerm(hit[1]); });
+    text.addEventListener('click', function (event) {
+      if (!termJumpAllowed(event)) { event.preventDefault(); return; }
+      event.preventDefault();
+      goToTerm(hit[1]);
+    });
     text.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
@@ -4669,10 +4681,17 @@ find vllm -name <span class="str">"*.py"</span> -exec cat {} + | wc -l</pre>
     });
   });
 
-  /* Remember where the reader was before jumping into the glossary. */
+  /* Term jumps require a modifier key (or keyboard activation) to avoid accidental navigation. */
   document.addEventListener('click', function (event) {
     var termLink = event.target.closest('a[href^="#term-"]');
-    if (termLink) { saveReadingPosition(); }
+    if (!termLink) { return; }
+    if (!termJumpAllowed(event)) { event.preventDefault(); return; }
+    event.preventDefault();
+    goToTerm(termLink.getAttribute('href').slice(1));
+  });
+
+  document.querySelectorAll('a[href^="#term-"]').forEach(function (link) {
+    if (!link.title) { link.title = '按住 ⌘/Ctrl 点击查看术语'; }
   });
 
   var glossaryReturn = document.getElementById('glossaryReturn');
