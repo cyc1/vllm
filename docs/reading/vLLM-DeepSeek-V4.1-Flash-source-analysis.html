@@ -1814,13 +1814,13 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
 
   <g data-no-term-link="true">
     <rect x="24" y="80" width="10" height="10" rx="2" fill="var(--accent)"/>
-    <text x="40" y="89" class="svg-small">A / F（长请求）</text>
-    <rect x="150" y="80" width="10" height="10" rx="2" fill="var(--accent2)"/>
-    <text x="166" y="89" class="svg-small">B / D</text>
-    <rect x="220" y="80" width="10" height="10" rx="2" fill="var(--accent3)"/>
-    <text x="236" y="89" class="svg-small">C / E</text>
-    <rect x="300" y="80" width="10" height="10" rx="2" fill="var(--bg3)" stroke="var(--rule)"/>
-    <text x="316" y="89" class="svg-small">GPU 空转</text>
+    <text x="40" y="89" class="svg-small">A/F slot 1</text>
+    <rect x="115" y="80" width="10" height="10" rx="2" fill="var(--accent2)"/>
+    <text x="131" y="89" class="svg-small">B/D slot 2</text>
+    <rect x="205" y="80" width="10" height="10" rx="2" fill="var(--accent3)"/>
+    <text x="221" y="89" class="svg-small">C/E slot 3</text>
+    <rect x="295" y="80" width="10" height="10" rx="2" fill="var(--bg3)" stroke="var(--rule)"/>
+    <text x="311" y="89" class="svg-small">GPU 空转</text>
   </g>
 
   <!-- shared step grid -->
@@ -1850,26 +1850,26 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
   <text x="24" y="178" class="svg-small">整批同进同出</text>
   <text x="240" y="142" class="svg-small">Batch 1</text>
 
-  <rect x="240" y="150" width="360" height="28" rx="5" fill="var(--accent)"/>
-  <text x="420" y="169" text-anchor="middle" class="svg-white">A（长）</text>
-  <rect x="240" y="186" width="180" height="28" rx="5" fill="var(--accent2)"/>
-  <text x="330" y="205" text-anchor="middle" class="svg-white">B</text>
-  <rect x="240" y="222" width="120" height="28" rx="5" fill="var(--accent3)"/>
-  <text x="300" y="241" text-anchor="middle" class="svg-white">C</text>
+  <rect x="240" y="150" width="300" height="28" rx="5" fill="var(--accent)"/>
+  <text x="390" y="169" text-anchor="middle" class="svg-white">A（长）</text>
+  <rect x="240" y="186" width="120" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="300" y="205" text-anchor="middle" class="svg-white">B</text>
+  <rect x="240" y="222" width="180" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="330" y="241" text-anchor="middle" class="svg-white">C</text>
 
-  <rect x="420" y="186" width="180" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
-  <text x="510" y="205" text-anchor="middle" class="svg-small">GPU 空转</text>
-  <rect x="360" y="222" width="240" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
+  <rect x="360" y="186" width="180" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
+  <text x="450" y="205" text-anchor="middle" class="svg-small">GPU 空转</text>
+  <rect x="420" y="222" width="120" height="28" rx="5" fill="var(--bg3)" stroke="var(--rule)" stroke-dasharray="4 4"/>
   <text x="480" y="241" text-anchor="middle" class="svg-small">GPU 空转</text>
 
-  <line x1="600" y1="130" x2="600" y2="322" stroke="var(--accent2)" stroke-width="1.4" stroke-dasharray="4 4"/>
-  <text x="606" y="142" class="svg-small">A 结束，整批才能换</text>
+  <line x1="540" y1="130" x2="540" y2="322" stroke="var(--accent2)" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <text x="546" y="142" class="svg-small">A 结束，整批才能换</text>
 
-  <text x="660" y="246" text-anchor="middle" class="svg-small">Batch 2</text>
-  <rect x="600" y="258" width="120" height="28" rx="5" fill="var(--accent2)"/>
-  <text x="660" y="277" text-anchor="middle" class="svg-white">D 进入</text>
-  <rect x="600" y="294" width="120" height="28" rx="5" fill="var(--accent3)"/>
-  <text x="660" y="313" text-anchor="middle" class="svg-white">E 进入</text>
+  <text x="630" y="246" text-anchor="middle" class="svg-small">Batch 2</text>
+  <rect x="540" y="258" width="180" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="630" y="277" text-anchor="middle" class="svg-white">D 进入</text>
+  <rect x="540" y="294" width="180" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="630" y="313" text-anchor="middle" class="svg-white">E 进入</text>
 
   <text x="740" y="170" class="svg-small">短请求结束后，GPU 只能</text>
   <text x="740" y="190" class="svg-small">等最长请求；下一批要</text>
@@ -1884,20 +1884,20 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
   <text x="230" y="461" text-anchor="end" class="svg-small">slot 2</text>
   <text x="230" y="495" text-anchor="end" class="svg-small">slot 3</text>
 
-  <rect x="240" y="410" width="360" height="28" rx="5" fill="var(--accent)"/>
-  <text x="420" y="429" text-anchor="middle" class="svg-white">A（长）</text>
-  <rect x="600" y="410" width="120" height="28" rx="5" fill="var(--accent)" opacity=".72"/>
-  <text x="660" y="429" text-anchor="middle" class="svg-white">F 进入</text>
+  <rect x="240" y="410" width="300" height="28" rx="5" fill="var(--accent)"/>
+  <text x="390" y="429" text-anchor="middle" class="svg-white">A（长）</text>
+  <rect x="540" y="410" width="180" height="28" rx="5" fill="var(--accent)" opacity=".72"/>
+  <text x="630" y="429" text-anchor="middle" class="svg-white">F 进入</text>
 
-  <rect x="240" y="444" width="180" height="28" rx="5" fill="var(--accent2)"/>
-  <text x="330" y="463" text-anchor="middle" class="svg-white">B</text>
-  <rect x="420" y="444" width="180" height="28" rx="5" fill="var(--accent2)" opacity=".72"/>
-  <text x="510" y="463" text-anchor="middle" class="svg-white">D 进入</text>
+  <rect x="240" y="444" width="120" height="28" rx="5" fill="var(--accent2)"/>
+  <text x="300" y="463" text-anchor="middle" class="svg-white">B</text>
+  <rect x="360" y="444" width="180" height="28" rx="5" fill="var(--accent2)" opacity=".72"/>
+  <text x="450" y="463" text-anchor="middle" class="svg-white">D 进入</text>
 
-  <rect x="240" y="478" width="120" height="28" rx="5" fill="var(--accent3)"/>
-  <text x="300" y="497" text-anchor="middle" class="svg-white">C</text>
-  <rect x="360" y="478" width="180" height="28" rx="5" fill="var(--accent3)" opacity=".72"/>
-  <text x="450" y="497" text-anchor="middle" class="svg-white">E 进入</text>
+  <rect x="240" y="478" width="180" height="28" rx="5" fill="var(--accent3)"/>
+  <text x="330" y="497" text-anchor="middle" class="svg-white">C</text>
+  <rect x="420" y="478" width="180" height="28" rx="5" fill="var(--accent3)" opacity=".72"/>
+  <text x="510" y="497" text-anchor="middle" class="svg-white">E 进入</text>
 
   <text x="740" y="440" class="svg-small">短请求一结束，空出的</text>
   <text x="740" y="460" class="svg-small">slot 立刻给新请求；</text>
@@ -1905,7 +1905,7 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
 
   <text x="24" y="552" class="svg-label" data-no-term-link="true">关键差别：静态批处理等最长请求，短请求结束后 GPU 空转；连续批处理每个 step 重新填批，空出的 slot 立刻给新请求。</text>
 </svg>
-        <figcaption>图 2：同样 8 个 step 的时间线。静态批处理把 GPU 绑定在最长请求上，短请求结束后只能空转；连续批处理每个 step 重新填批，空出的 slot 立刻给新请求。</figcaption>
+        <figcaption>图 2：同样 8 个 step 的时间线。静态批处理把 GPU 绑定在最长请求上，短请求结束后只能空转；连续批处理按到达顺序把 D/E 填入空出的 slot，所以 D 先于 E 开始。</figcaption>
       </figure>
 
       <h3>调度器的心智模型：没有“阶段”，只有“差额”</h3>
