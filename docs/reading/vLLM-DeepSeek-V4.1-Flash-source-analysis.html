@@ -2173,15 +2173,15 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
       </div>
 
       <figure class="diagram">
-        <svg viewBox="0 0 920 520" role="img" aria-label="vLLM V1 多进程架构与主要调用关系">
+        <svg viewBox="0 0 920 610" role="img" aria-label="vLLM V1 六层架构与多进程映射">
           <defs>
             <marker id="arrowP" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
               <path d="M0,0 L9,4.5 L0,9 z" fill="var(--accent)"/>
             </marker>
           </defs>
 
-          <text x="20" y="30" class="svg-title">V1 进程架构：API Server → EngineCore → GPU Workers</text>
-          <text x="20" y="52" class="svg-small">单机 TP=4 时：1 个 API Server + 1 个 EngineCore + 4 个 GPU Worker</text>
+          <text x="20" y="30" class="svg-title">V1 架构：逻辑六层如何落在三类进程里</text>
+          <text x="20" y="52" class="svg-small">上半是物理进程；下半是逻辑六层。请求从左到右；同一层可能跨进程，同一进程也包含多层。</text>
 
           <!-- API server -->
           <rect x="20" y="86" width="250" height="180" rx="12" fill="var(--bg2)" stroke="var(--accent)" stroke-width="1.5"/>
@@ -2191,14 +2191,15 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <text x="40" y="184" class="svg-small">InputProcessor</text>
           <text x="40" y="206" class="svg-small">OutputProcessor · Detokenizer</text>
           <text x="40" y="238" class="svg-mono">LLMEngine / AsyncLLM</text>
+          <text x="40" y="258" class="svg-small" data-no-term-link="true">承载：① 入口 · ② 引擎 · ⑥ 输出</text>
 
           <!-- ZMQ -->
           <path d="M270,176 L374,176" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowP)"/>
-          <text x="284" y="166" class="svg-small">ZMQ / 进程间队列</text>
-          <text x="284" y="198" class="svg-small">EngineCoreRequest</text>
+          <text x="271" y="166" class="svg-small">ZMQ / 进程间队列</text>
+          <text x="271" y="198" class="svg-small">EngineCoreRequest</text>
 
           <!-- EngineCore -->
-          <rect x="380" y="86" width="270" height="260" rx="12" fill="var(--bg2)" stroke="var(--accent2)" stroke-width="1.5"/>
+          <rect x="380" y="86" width="270" height="280" rx="12" fill="var(--bg2)" stroke="var(--accent2)" stroke-width="1.5"/>
           <text x="400" y="114" class="svg-label">EngineCore 进程</text>
           <text x="400" y="140" class="svg-small">busy loop · step()</text>
           <rect x="400" y="154" width="230" height="44" rx="8" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
@@ -2208,13 +2209,14 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <rect x="400" y="262" width="230" height="44" rx="8" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
           <text x="515" y="289" text-anchor="middle" class="svg-mono">StructuredOutputManager</text>
           <text x="400" y="330" class="svg-small">每个 DP rank 一个 EngineCore</text>
+          <text x="400" y="350" class="svg-small" data-no-term-link="true">承载：② 引擎 · ③ 调度 · ④ KV</text>
 
           <!-- Executor -->
           <path d="M650,216 L744,216" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrowP)"/>
           <text x="662" y="206" class="svg-small">Executor</text>
 
           <!-- Workers -->
-          <rect x="750" y="86" width="150" height="260" rx="12" fill="var(--bg2)" stroke="var(--accent3)" stroke-width="1.5"/>
+          <rect x="750" y="86" width="150" height="280" rx="12" fill="var(--bg2)" stroke="var(--accent3)" stroke-width="1.5"/>
           <text x="770" y="114" class="svg-label">GPU Workers</text>
           <rect x="768" y="130" width="114" height="42" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
           <text x="825" y="156" text-anchor="middle" class="svg-mono">Worker 0</text>
@@ -2224,6 +2226,7 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <text x="825" y="260" text-anchor="middle" class="svg-mono">Worker 2</text>
           <rect x="768" y="286" width="114" height="42" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
           <text x="825" y="312" text-anchor="middle" class="svg-mono">Worker 3</text>
+          <text x="770" y="350" class="svg-small" data-no-term-link="true">承载：⑤ 执行</text>
 
           <!-- bottom detail -->
           <rect x="20" y="390" width="880" height="96" rx="10" fill="var(--bg3)" stroke="var(--rule)"/>
@@ -2231,9 +2234,39 @@ offset_in_block = position % block_size  <span class="cm"># 块内第几个 slot
           <text x="40" y="440" class="svg-mono">GPUWorker → GPUModelRunner → Model.forward → Sampler</text>
           <text x="40" y="462" class="svg-small">每个 Worker 绑定一张 GPU；TP/PP/DP 只是 Worker 的数量与通信拓扑不同。</text>
 
-          <text x="20" y="370" class="svg-small">进程边界：API Server 与 EngineCore 通过 ZMQ；EngineCore 与 Worker 通过 Executor 的 RPC / shared memory。</text>
+          <text x="20" y="382" class="svg-small">进程边界：API Server 与 EngineCore 通过 ZMQ；EngineCore 与 Worker 通过 Executor 的 RPC / shared memory。</text>
+
+          <!-- logical six-layer legend -->
+          <g data-no-term-link="true">
+          <rect x="20" y="510" width="880" height="78" rx="10" fill="var(--bg3)" stroke="var(--rule)"/>
+          <text x="40" y="534" class="svg-label">逻辑六层（请求方向 →）</text>
+
+          <rect x="40" y="544" width="132" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="106" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent)">① 入口层</text>
+          <text x="106" y="574" text-anchor="middle" class="svg-small">API Server</text>
+
+          <rect x="180" y="544" width="132" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2)"/>
+          <text x="246" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent2)">② 引擎层</text>
+          <text x="246" y="574" text-anchor="middle" class="svg-small">API + EngineCore</text>
+
+          <rect x="320" y="544" width="132" height="36" rx="7" fill="var(--accent2-soft)" stroke="var(--accent2-strong)"/>
+          <text x="386" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent2-strong)">③ 调度层</text>
+          <text x="386" y="574" text-anchor="middle" class="svg-small">EngineCore</text>
+
+          <rect x="460" y="544" width="132" height="36" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="526" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent)">④ KV 层</text>
+          <text x="526" y="574" text-anchor="middle" class="svg-small">EngineCore</text>
+
+          <rect x="600" y="544" width="132" height="36" rx="7" fill="var(--accent3-soft)" stroke="var(--accent3)"/>
+          <text x="666" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent3)">⑤ 执行层</text>
+          <text x="666" y="574" text-anchor="middle" class="svg-small">Executor + Workers</text>
+
+          <rect x="740" y="544" width="132" height="36" rx="7" fill="var(--accent4-soft)" stroke="var(--accent4)"/>
+          <text x="806" y="559" text-anchor="middle" class="svg-label" style="fill:var(--accent4)">⑥ 输出层</text>
+          <text x="806" y="574" text-anchor="middle" class="svg-small">API Server</text>
+          </g>
         </svg>
-        <figcaption>图 4：vLLM V1 的多进程分工。调度与 KV 管理集中在 EngineCore，模型执行下沉到每个 GPU 的 Worker，前端只做请求/响应转换。</figcaption>
+        <figcaption>图 4：vLLM V1 的逻辑六层如何落在三类进程里。① 入口与 ⑥ 输出在 API Server；② 引擎层跨 API Server 的 LLMEngine 与 EngineCore；③ 调度、④ KV 在 EngineCore；⑤ 执行在 Executor + GPU Workers。</figcaption>
       </figure>
 
       <h3>六层路线图：每一站的输出，就是下一站的输入</h3>
